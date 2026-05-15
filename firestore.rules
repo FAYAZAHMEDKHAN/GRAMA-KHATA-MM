@@ -1,0 +1,104 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Customer Validation ---
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['name', 'phone', 'balance', 'createdAt', 'ownerId']) 
+        && data.keys().size() <= 11 // name, phone, balance, createdAt, ownerId, photoUrl, lastPaymentAt, dueDate, address, notes, updatedAt, deleted
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 15
+        && data.balance is number
+        && data.ownerId == request.auth.uid
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000))
+        && (!('lastPaymentAt' in data) || (data.lastPaymentAt is timestamp))
+        && (!('dueDate' in data) || (data.dueDate is timestamp))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 500))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp))
+        && (!('deleted' in data) || (data.deleted is bool));
+    }
+
+    // --- Transaction Validation ---
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['customerId', 'amount', 'type', 'createdAt', 'ownerId'])
+        && data.keys().size() <= 6 // customerId, amount, type, createdAt, ownerId, note
+        && data.customerId is string && isValidId(data.customerId)
+        && data.amount is number && data.amount > 0
+        && data.type in ['GIVE', 'TAKE']
+        && data.ownerId == request.auth.uid
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500));
+    }
+
+    // --- Collections ---
+
+    match /customers/{customerId} {
+      allow get: if isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      
+      allow create: if isSignedIn() 
+        && isValidCustomer(incoming())
+        && incoming().createdAt == request.time;
+      
+      allow update: if isOwner(existing().ownerId) 
+        && isValidCustomer(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (incoming().updatedAt == request.time || !('updatedAt' in incoming().diff(existing()).affectedKeys()));
+
+      allow delete: if isOwner(existing().ownerId);
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(existing().ownerId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn() 
+          && isValidTransaction(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/customers/$(customerId)).data.ownerId == request.auth.uid;
+        
+        allow update: if isOwner(existing().ownerId)
+          && isValidTransaction(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().amount == existing().amount
+          && incoming().type == existing().type;
+
+        allow delete: if isOwner(existing().ownerId);
+      }
+    }
+
+    match /backups/{userId} {
+      allow get, list, write: if isOwner(userId);
+      match /snapshots/{snapshotId} {
+        allow get, list, write: if isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "Customer": {
+      "title": "Customer",
+      "description": "A customer of the shopkeeper.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full name of the customer" },
+        "phone": { "type": "string", "description": "Phone number for notifications" },
+        "photoUrl": { "type": "string", "description": "URL to the customer's photo" },
+        "address": { "type": "string", "description": "Physical address or village area" },
+        "notes": { "type": "string", "description": "General notes about the customer" },
+        "balance": { "type": "number", "description": "Current outstanding balance (positive for debt)" },
+        "dueDate": { "type": "string", "format": "date-time", "description": "Specific due date for debt" },
+        "lastPaymentAt": { "type": "string", "format": "date-time", "description": "Timestamp of the last payment" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the customer record was created" }
+      },
+      "required": ["name", "phone", "balance", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A credit or payment transaction.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "description": "Reference to the customer" },
+        "amount": { "type": "number", "description": "Amount of the transaction" },
+        "type": { "type": "string", "enum": ["GIVE", "TAKE"], "description": "GIVE (Credit) or TAKE (Payment)" },
+        "note": { "type": "string", "description": "Optional note (e.g., 'Rice and Oil')" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp of the transaction" }
+      },
+      "required": ["customerId", "amount", "type", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Collection of customers."
+    },
+    "/customers/{customerId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Subcollection of transactions for a specific customer."
+    }
+  }
+}

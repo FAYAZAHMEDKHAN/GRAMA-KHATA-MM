@@ -1,0 +1,8 @@
+{
+  "name": "Grama-Khata",
+  "description": "Digital Village Ledger for rural shopkeepers to manage customer credit and payments with ease.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": []
+}
